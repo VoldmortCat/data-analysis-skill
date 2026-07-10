@@ -375,6 +375,8 @@ python scripts/dashboard_html.py 数据.csv 输出目录/
 | **`write_file` 在 Windows 下失败**（bash 引号解析错误） | 用 `execute_code` + Python 原生 `open().write()` 代替 `write_file` |
 | **`execute_code` 中 f-string 的 `![` 语法冲突** | `f"""...![...](...)..."""` 中的 `!` 被当作 f-string 转换符。**解决**：用普通字符串 `"""..."""` 代替 f-string |
 | **分类变量图表缺少零值档位** | 评分、星级等分类变量可能缺少某些值（如1星为0），但图表仍应显示完整范围（1-5星五档全显示，0值的柱高度为0）。**解决**：硬编码 `[1,2,3,4,5]` 作为 x 轴刻度，用 `.get(r, 0)` 取计数，不要依赖 `.value_counts()` 的自动范围 |
+| **ECharts 气泡/散点图所有点同一颜色** | `itemStyle.color` 用了固定的径向渐变（`radial gradient`），导致所有气泡都是同一种颜色，无法从视觉上区分不同城市。**解决**：改为 `itemStyle:{color:function(p){return PAL[p.dataIndex%PAL.length]}}`，用 14 色调色板给每个点分配不同颜色。大屏里所有需要区分数据点的图表（气泡图、散点图）都要用这个模式，不要用固定颜色 |
+| **generate_test_data.py 日期全在 1 月 1 日** | 原始代码 `timedelta(hours=..., minutes=...)` 只在一日内变化，导致月度趋势图只有一个点。**解决**：加 `days=random.randint(0,364)` → `timedelta(days=random.randint(0,364), hours=..., minutes=...)`。全年 12 个月的图表才饱满有层次 |
 
 ## 路径注意事项（Windows/WSL 环境）
 
@@ -413,3 +415,9 @@ print(r.stdout)
 | 多格式输入 | `ocr-and-documents` | 输入是 PDF/图片 | 输入型——扩展可接受的数据源格式 |
 
 **调用原则：** data-analysis 不改代码。Agent 读 SKILL.md 后，在合适的时机自动加载对应 skill。被调用的 skill 不知道 data-analysis 的存在——松耦合。
+
+### 寻找外部 Skill：SkillHub 经验
+
+SkillHub（skillhub.cn）是讯飞自建的 SPA 平台，**没有公开 JSON API，无法从命令行抓取 skill 详情**。页面内容通过客户端 JS 动态加载，直接用 `urllib` 或 `curl` 只能拿到 SPA 壳。Skill 本身托管在 GitHub 个人仓库（`github.com/<author>/<skill-name>`），通过 GitHub API 搜索 `skillhub+<关键词>` 比通过 SkillHub 网站找更快。
+
+**如果用户要引入外部 skill：** 先在 GitHub 上搜 `skillhub <skill名>` 找到源码仓库，评估依赖（尤其是系统级依赖如 Tesseract）后再决定。大多数情况，自己写 30 行 Python 比引入不确定质量的外部 skill 更可靠。
