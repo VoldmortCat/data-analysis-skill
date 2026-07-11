@@ -47,6 +47,7 @@ html = f'''<!DOCTYPE html>
 <html>
 <head>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<!-- 对于 file:// 下双击打开的场景，或国内网络环境，推荐下载 echarts.min.js 到同目录后改成 <script src="echarts.min.js"> → 详见 references/echarts-china-map-guide.md -->
 </head>
 <body>
 <script>

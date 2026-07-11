@@ -85,6 +85,29 @@ def add_paragraphs(doc, texts, bold_prefix=None):
         r._element.rPr.rFonts.set(qn("w:eastAsia"), "Microsoft YaHei")
 
 
+def interleave_charts_and_analysis(doc, chart_dir, chart_names, paragraphs):
+    """将图表和分析段落交错排列。图表在前，分析紧跟在对应图表后面。"""
+    if not chart_names or not paragraphs:
+        return
+    n_charts = len(chart_names)
+    n_paras = len(paragraphs)
+    # 将段落均分给各图表
+    for i, chart_name in enumerate(chart_names):
+        start = i * n_paras // n_charts
+        end = (i + 1) * n_paras // n_charts if i < n_charts - 1 else n_paras
+        add_chart(doc, chart_dir, chart_name)
+        if start < end:
+            for pi in range(start, end):
+                p = doc.add_paragraph()
+                p.paragraph_format.first_line_indent = Cm(0.7)
+                p.paragraph_format.space_after = Pt(6)
+                r = p.add_run(paragraphs[pi])
+                r.font.size = Pt(10.5)
+                r.font.name = "Microsoft YaHei"
+                r._element.rPr.rFonts.set(qn("w:eastAsia"), "Microsoft YaHei")
+    doc.add_paragraph()
+
+
 def build(stats_path, analysis_path, chart_dir, output_path):
     s = load_json(stats_path)
     a = load_json(analysis_path)
@@ -174,8 +197,13 @@ def build(stats_path, analysis_path, chart_dir, output_path):
         rows.append([f"#{c['rank']}", c["city"], f"{c['orders']} 单",
                      f"¥{c['revenue_wan']}万", f"{c['share']}%", c["province"]])
     make_table(doc, ["排名", "城市", "订单量", "销售额", "占比", "省份"], rows)
-    add_paragraphs(doc, a.get("city", []))
-    add_chart(doc, chart_dir, "01_top10_cities.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["01_top10_cities.png"],
+        a.get("city", []))
+    # 地理分布分析
+    if a.get("city_geo"):
+        doc.add_heading("2.1 地理分布分析", level=2)
+        add_paragraphs(doc, a.get("city_geo", []))
     doc.add_page_break()
 
     # ========== 3. CATEGORY ==========
@@ -185,9 +213,9 @@ def build(stats_path, analysis_path, chart_dir, output_path):
         rows.append([c["name"], f"{c['orders']} 单", f"¥{c['revenue_wan']}万",
                      f"{c['share']}%", f"¥{c['avg_price']:,}", f"{c['return_rate']}%"])
     make_table(doc, ["品类", "订单量", "销售额", "营收占比", "均价", "退货率"], rows)
-    add_paragraphs(doc, a.get("category", []))
-    add_chart(doc, chart_dir, "02_category_dual.png")
-    add_chart(doc, chart_dir, "08_price_boxplot.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["02_category_dual.png", "08_price_boxplot.png"],
+        a.get("category", []))
     doc.add_page_break()
 
     # ========== 4. MONTHLY ==========
@@ -198,8 +226,9 @@ def build(stats_path, analysis_path, chart_dir, output_path):
         rows.append([m["month_label"], f"{m['orders']} 单", f"¥{m['revenue_wan']}万",
                      mom, f"{m['return_rate']}%"])
     make_table(doc, ["月份", "订单量", "销售额", "环比变化", "退货率"], rows)
-    add_paragraphs(doc, a.get("monthly", []))
-    add_chart(doc, chart_dir, "05_monthly_trend.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["05_monthly_trend.png"],
+        a.get("monthly", []))
     doc.add_page_break()
 
     # ========== 5. PAYMENT ==========
@@ -215,8 +244,9 @@ def build(stats_path, analysis_path, chart_dir, output_path):
             note = "大额支付 + 高端用户"
         rows.append([p["method"], f"{p['count']} 单", f"{p['share']}%", note])
     make_table(doc, ["支付方式", "订单量", "占比", "特征"], rows)
-    add_paragraphs(doc, a.get("payment", []))
-    add_chart(doc, chart_dir, "03_payment_pie.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["03_payment_pie.png"],
+        a.get("payment", []))
     doc.add_page_break()
 
     # ========== 6. CUSTOMER ==========
@@ -242,8 +272,9 @@ def build(stats_path, analysis_path, chart_dir, output_path):
     rows = [[f"{r['stars']}星", f"{r['count']} 单", f"{r['share']}%", r["label"]]
             for r in s["customer"]["rating"]]
     make_table(doc, ["评分", "订单量", "占比", "含义"], rows)
-    add_paragraphs(doc, a.get("customer", []))
-    add_chart(doc, chart_dir, "04_rating_dist.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["04_rating_dist.png"],
+        a.get("customer", []))
     doc.add_page_break()
 
     # ========== 7. RETURN ==========
@@ -253,8 +284,9 @@ def build(stats_path, analysis_path, chart_dir, output_path):
         icon = "🔴" if r["risk"] == "high" else "🟡" if r["risk"] == "watch" else "🟢"
         rows.append([icon, r["name"], f"{r['rate']}%", r["risk"]])
     make_table(doc, ["风险", "品类", "退货率", "等级"], rows)
-    add_paragraphs(doc, a.get("return", []))
-    add_chart(doc, chart_dir, "06_return_analysis.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["06_return_analysis.png"],
+        a.get("return", []))
     doc.add_page_break()
 
     # ========== 8. CORRELATION ==========
@@ -274,8 +306,9 @@ def build(stats_path, analysis_path, chart_dir, output_path):
         ["数量 ↔ 单价", f"{corr.get('qty_price', 0):.3f}",
          "负", "中等负相关 → 少量高价 or 多量低价"],
     ])
-    add_paragraphs(doc, a.get("correlation", []))
-    add_chart(doc, chart_dir, "07_correlation_v2.png")
+    interleave_charts_and_analysis(doc, chart_dir,
+        ["07_correlation_v2.png"],
+        a.get("correlation", []))
     doc.add_page_break()
 
     # ========== 9. RECOMMENDATIONS ==========

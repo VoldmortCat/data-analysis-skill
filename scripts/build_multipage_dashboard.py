@@ -43,7 +43,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#0a0e17;c
 .tab.active{color:#fff;border-bottom-color:#ff6b6b;background:rgba(255,107,107,0.06)}
 .tab .ic{margin-right:6px}
 .ct{position:relative;z-index:1;max-width:1500px;margin:0 auto;padding:20px 30px}
-.page{display:none;animation:fadeIn 0.4s ease}
+.page{display:none}
 .page.active{display:block}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}

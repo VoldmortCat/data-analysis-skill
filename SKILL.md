@@ -6,8 +6,8 @@ author: Hermes Agent
 license: MIT
 metadata:
   hermes:
-    tags: [data-analysis, pandas, visualization, statistics, python, EDA, report-generation, docx, agent-analysis]
-    related_skills: [powerpoint, email, notion, cronjob, airtable, maps, web-tools-guide, ocr-and-documents]
+    tags: [data-analysis, pandas, visualization, statistics, python, EDA, report-generation, docx]
+    related_skills: [pdf-image-text-extractor, powerpoint, email, maps]
 ---
 
 # 全自动数据分析技能
@@ -26,10 +26,12 @@ metadata:
 
 | 格式 | 文件后缀 | 说明 |
 |------|---------|------|
-| 📄 Markdown | `.md` | 结构化文本报告，含表格和图表引用 |
-| 📝 Word | `.docx` | 带嵌入式图表的 Word 文档（需 python-docx） |
-| 🌐 HTML | `.html` | 大图展示报告，点击可全屏查看图表 |
-| 📊 Dashboard | `.html` | ECharts 炫酷看板（自动轮播 + 数字动画） |
+| 📊 Dashboard | `.html` | ECharts 交互看板（7标签页 + 中国地图，双击即用） |
+| 📊 PPT | `.pptx` | 演示文稿（11页，左图右文，调用 powerpoint skill） |
+| 📝 Word | `.docx` | 带嵌入式图表的 Word 报告 |
+| 🌐 HTML | `.html` | 大图展示报告，点击可全屏查看 |
+| 📄 Markdown | `.md` | 结构化文本报告 |
+| 📈 Charts | `.png` | 8 张标准图表（Matplotlib 生成） |
 
 ### 告知用户的格式示例
 
@@ -71,17 +73,36 @@ python scripts/report_docx.py 数据.xlsx 分析报告.docx
 python scripts/report_html.py 数据.csv 报告.html
 ```
 
-### scripts/dashboard_html.py — 大屏数据看板
+### scripts/compute_stats.py — 统计指标计算器
 
-生成 ECharts 炫酷可视化看板（柱状图、折线图、饼图、雷达图 + 数字动画 + 自动轮播）。
+读取 CSV → 输出结构化 stats.json（纯计算，不生成文字）。后续 Agent 读取 stats.json 撰写分析。
 
 ```bash
-python scripts/dashboard_html.py 数据.csv 输出目录/
+pip install pandas numpy
+python scripts/compute_stats.py 数据.csv stats.json
 ```
 
-### scripts/build_multipage_dashboard.py — 多模块分页赛博大屏
+### scripts/build_word_report.py — Word 报告生成器
 
-生成 **6 个标签页** 的赛博朋克交互看板（14+ 图表），数据嵌入 HTML，双击即用。**模板固定，每次只需换 CSV 数据。**
+接收 stats.json + Agent 撰写的 analysis.json + 图表 PNG → 生成完整 Word 报告。
+
+```bash
+python scripts/build_word_report.py stats.json analysis.json 图表目录/ 报告.docx
+```
+
+**图表与分析的交错排版规则：** 分析段落必须紧跟在它描述的图表之后，不能把所有分析堆在图表前面。Word 里每个章节的结构是：
+
+```
+表格 → 图表1 → 分析段落1（说图表1的内容）→ 图表2 → 分析段落2（说图表2的内容）→ ...
+```
+
+不是旧版的「所有文字 → 所有图表」——读者找不到对应关系。`interleave_charts_and_analysis()` 函数会将分析段落自动均分给各图表。
+
+### scripts/build_multipage_dashboard.py + dashboard_template.txt — 多模块分页赛博大屏
+
+生成 **7 个标签页** 的赛博朋克交互看板（含中国地图热力图），数据嵌入 HTML，双击即用。**模板固定，每次只需换 CSV 数据。**
+
+**架构说明**：脚本从同级 `dashboard_template.txt` 读取 HTML 模板（含完整的 ECharts 图表 JS、C2P 城市→省份映射、34省占位数据），运行时替换 `__DATA_JSON__`、`__N__` 等占位符后写入输出。模板文件用 `open().read()` 加载——**不要用 Python 内联字符串**（HTML 模板有 `{` `}` 等 JS 花括号，f-string 嵌套会因大括号深度报错）。脚本 + 模板文件在 `scripts/` 目录下，缺一不可。
 
 ```bash
 python scripts/build_multipage_dashboard.py 数据.csv 赛博大屏.html
@@ -90,11 +111,144 @@ python scripts/build_multipage_dashboard.py 数据.csv 赛博大屏.html
 | 标签页 | 内容 |
 |--------|------|
 | 📊 总览 | KPI 卡片 + 月度柱状图 + 每日订单走势 |
-| 🏙️ 城市分析 | Top10 排行 + 气泡图 + 散点矩阵 |
+| 🏙️ 城市分析 | Top10 排行 + 气泡图 |
+| 🗺️ 地理分布 | **中国地图热力图**（34省，无数据填0，页面底部独立容器） |
 | 📦 品类分析 | 双轴对比 + 环形图 + 箱线图 |
 | 📈 趋势分析 | 月度双轴趋势 + 支付占比 + 支付趋势堆叠 |
 | 👥 客户画像 | 评分 1-5 星 + 会员等级 + 性别 + 年龄×品类 |
 | ⚠️ 退货风险 | 品类退货率 + 月度退货趋势 + 相关性热力图 |
+
+> **地图渲染方案（2026年7月最终验证）**：
+> - CDN：`cdn.jsdelivr.net/npm/echarts@5.5.0`（`assets.pyecharts.org` SSL 已过期，勿用）。
+> - 地图容器**不在 `.page` 结构内**——在页面底部（`.ft` 之后）创建独立 `#geo-map-container`，脚本直接初始化（无 `load` handler）。
+> - 省份名用**短名**（"广东"非"广东省"），全部34省填0（有数据的填实际值）。
+> - GeoJSON 由生成脚本在运行时从 jsDelivr 下载嵌入，不依赖外部 CDN。
+> - 详见 `references/echarts-china-map-guide.md`。
+
+### scripts/build_pptx.py — PPT 演示文稿生成器
+
+读取 stats.json + analysis.json + 图表，生成每页"左图右文"的 PPT 演示文稿。调用 Hermes 内置 `powerpoint` skill 完成 pptx 构建。
+
+```bash
+python scripts/build_pptx.py stats.json analysis.json 图表目录/ 演示文稿.pptx
+```
+
+### scripts/load_data.py — 多格式数据加载器
+
+自动识别 CSV/Excel/JSON/PDF，统一转为 DataFrame。PDF 加载委托给 `pdf-image-text-extractor` skill。
+
+```bash
+python scripts/load_data.py 数据文件.csv   # → 打印列名和行数
+python scripts/load_data.py 报表.pdf       # → 委托 pdf-image-text-extractor 提取
+```
+
+## 🔗 内置 Bundled Skills（开箱即用）
+
+本 skill 的 `bundled/` 目录包含了三个辅助 skill，别人下载后直接可用，无需额外安装：
+
+```
+bundled/
+├── pdf-image-text-extractor/   # PDF/图片文字提取 (pymupdf)
+├── web-tools-guide/            # 网页搜索策略指南
+└── ppt-guide/                  # PPT 演示文稿制作指南
+```
+
+### bundled/pdf-image-text-extractor — 扩展数据输入格式
+
+**用途：** 当用户提供的不是 CSV，而是 PDF/图片格式的报表时，提取其中的数据。
+
+**依赖：** `pip install pymupdf>=1.23.0`
+
+**使用：**
+```bash
+# 提取 PDF 中的文字
+python bundled/pdf-image-text-extractor/scripts/pdf_text_extractor.py 报表.pdf
+```
+
+**集成方式：** 在管线第一步判断输入格式：
+- `.csv/.xlsx/.json` → 直接 `pandas` 加载
+- `.pdf` → 调 bundled script 提取文字 → 解析为 DataFrame → 继续管线
+
+### bundled/web-tools-guide — 行业对标搜索
+
+**用途：** 分析完成后，搜索行业基准数据做对标分析。
+
+**不是代码** — 它是告诉 Agent "怎么搜"的指南。Agent 读取后知道：
+- 先 `web_search` 关键词 → 失败换 `opencli` → 再失败换 `browser`
+- 覆盖 70+ 主流网站的结构化访问方式
+
+**集成方式：** Agent 在分析阶段自然使用，无需显式调用。
+
+### bundled/ppt-guide — PPT 生成参考
+
+**用途：** 生成演示文稿时的结构参考（封面→目录→内容→总结）。
+
+**集成方式：** 生成 PPT 时参考其页面结构模板，搭配 `powerpoint` skill 使用。
+
+## 完整分析管线（6 种输出）
+
+### Step-by-Step 执行顺序
+
+```bash
+# 0. 检查依赖（已有旧输出 → 跳过 pip install，用户已配好环境）
+#    不要每次分析都重新装依赖——浪费且烦人
+
+# 1. 数据不足时先生成测试数据（推荐 5000 条，图表才饱满）
+python scripts/generate_test_data.py 5000 数据.csv
+
+# 2. 计算统计指标（纯计算，零文字）
+python scripts/compute_stats.py 数据.csv stats.json
+
+# 3. Agent 读 stats.json → 用自己的判断力写 analysis.json
+#    （这是 Agent 的活，不是 Python 脚本的活）
+
+# 4. 生成 8 张标准图表（用 execute_code + Matplotlib 生成 PNG）
+#    参见下方「图表管线」章节
+
+# 5. 生成完整 Word 报告（8章节 + 封面目录 + 嵌入式图表）
+python scripts/build_word_report.py stats.json analysis.json ./图表/ 分析报告.docx
+
+# 6. 生成 11 页 PPT 演示文稿（封面 + KPI + 7图表 + 建议 + 尾页）
+python scripts/build_pptx.py stats.json analysis.json ./图表/ 演示文稿.pptx
+
+# 7. 生成多页赛博大屏（7个标签页 + 14图表 + 中国地图，双击即用）
+python scripts/build_multipage_dashboard.py 数据.csv 赛博大屏.html
+
+# 8. 生成 HTML 大图报告（点击可放大）
+python scripts/report_html.py 数据.csv report.html
+
+# 9. 生成 MD 报告（用 execute_code + Python 原生字符串）
+
+# 10. 确认所有文件在输出目录，告知用户
+```
+
+### 6 种输出一览
+
+```bash
+📁 完整分析输出/
+├── 📊 赛博大屏.html        — ECharts 交互看板（7标签页 + 中国地图）
+├── 📊 演示文稿.pptx         — PPT 演示文稿（11页，左图右文）
+├── 📝 分析报告.docx         — Word 报告（嵌入式图表 + 分析段落交错排版）
+├── 🌐 report.html           — HTML 大图报告（点击图表可放大）
+├── 📄 分析报告.md            — Markdown 结构化报告
+├── 📈 charts/               — 8 张标准图表 PNG
+├── 📈 stats.json             — 统计指标
+└── ✍️ analysis.json          — Agent 撰写的分析
+```
+
+### 告知用户的格式示例
+
+**每次分析完成后，必须明确告知用户输出文件的位置和内容，用表格列出：**
+
+```
+📁 销售数据分析报告/
+├── 📊 赛博大屏.html          — ECharts 交互看板（双击打开）
+├── 📊 演示文稿.pptx          — PPT 演示文稿（11页）
+├── 📝 分析报告.docx          — Word 报告（含嵌入式图表）
+├── 🌐 report.html            — HTML 大图报告（点击可放大）
+├── 📄 分析报告.md            — Markdown 报告
+└── 📈 charts/                — 8 张标准图表
+```
 
 ### 全部输出管线（完整流程）
 
@@ -157,7 +311,12 @@ python scripts/build_dashboard.py 数据.csv 赛博大屏.html
 |------|------|
 | `references/self-contained-dashboard.md` | 自包含 HTML 大屏看板构建指南（数据嵌入 + ECharts 赛博朋克主题） |
 | `references/echarts-dashboard-guide.md` | ECharts 交互大屏的配色、样式、图表配置详细说明 |
-| `references/multi-page-dashboard.md` | **多模块分页大屏**：标签页导航、6页14+图表、分类完整性、配色方案 |
+| `references/echarts-china-map-guide.md` | **中国地图渲染指南（2026年7月更新）**：CDN SSL 过期修复、file:// 协议约束表、调试步骤 |
+| `references/echarts-rendering-debug.md` | **ECharts 渲染调试**：display:none + CSS animation 渲染空白根因与可靠修复 |
+| `references/china-province-name-mapping.md` | **城市→省份短名映射表**：GeoJSON 使用短名（广东非广东省），不匹配则数据不显示 |
+| `references/build-dashboard-recovery.md` | **build_multipage_dashboard.py 恢复指南**：脚本损坏后的重建方法和关键修复清单 |
+| `references/multi-page-dashboard.md` | **多模块分页大屏**：标签页导航、6页14+图表、配色方案 |
+| `references/china_geo.json` | **中国地图 GeoJSON**（568KB）：供 Python 离线分析 |
 | `references/data-generation-spec.md` | 测试数据集列规范、生成参数、各字段含义 |
 
 ## 核心架构：Agent 写分析（两段式管线）
@@ -370,13 +529,22 @@ python scripts/dashboard_html.py 数据.csv 输出目录/
 | emoji 在图表标题中显示为方框 | 移除 emoji，改用纯文字标题，或用支持 emoji 的字体替代 |
 | execute_code 沙箱无 pandas | 改用 `terminal` + venv 的 Python 执行数据分析脚本 |
 | **大屏 HTML 双击打开图表全空白** | ❌ `fetch('data.csv')` 在 `file://` 协议下会被浏览器安全策略拦截。**解决**：改用数据嵌入方案（`scripts/build_dashboard.py`），把 JSON 直接写进 `<script>var DATA = [...]</script>` 中 |
+| **「地理分布」tab 地图在 file:// 下仍然空白（使用 fetch + registerMap 方案时）** | 注意事项：fetch/XHR 在 file:// 下被 Chrome 拦截。正确做法：CDN 脚本标签 + 内嵌 GeoJSON。详见 references/echarts-china-map-guide.md。|
+| **地图渲染但省份无颜色（数据不显示）** | GeoJSON 使用短名（"广东"非"广东省"）。数据 name 必须精确匹配 GeoJSON feature 的 `properties.name`。不匹配时无报错但省份无颜色。始终用短名 + 全部34省（无数据填0）。详见 `references/echarts-china-map-guide.md`。|
+| **build_multipage_dashboard.py 模板+文件分离架构** | 该脚本已重建为模板文件方案：脚本（4KB）运行时读取同级 `dashboard_template.txt`（92KB），替换 `__DATA_JSON__` 等占位符后输出。修改模板编辑 txt 即可，无需动 Python 代码。两个文件缺一不可。 |
 | **bash 变量被解释为绝对路径**（WSL 下） | 在 bash 中定义变量后用 `$VAR` 引用时，可能被错误解析为 `/VAR`（根目录下）。**解决**：不要依赖变量传递路径，直接用完整路径字符串 |
 | **`terminal` 在 Windows 下 `cd` 失败**（"No such file or directory"） | bash 无法 cd 到 hermes-agent 目录。**解决**：用 `execute_code` + `subprocess.run()` 调 skill 脚本，不要用 `terminal` |
 | **`write_file` 在 Windows 下失败**（bash 引号解析错误） | 用 `execute_code` + Python 原生 `open().write()` 代替 `write_file` |
 | **`execute_code` 中 f-string 的 `![` 语法冲突** | `f"""...![...](...)..."""` 中的 `!` 被当作 f-string 转换符。**解决**：用普通字符串 `"""..."""` 代替 f-string |
+| **`execute_code` 的 `open()` 报 `NameError: name 'os' is not defined`** | ⚠️ 沙箱不自动 import 标准库！每个 `execute_code` 调用开头必须显式 `import os, json, subprocess, sys`，即使用不到也要写上。 |
+| **`read_file` 找不到文件但文件确实存在** | ⚠️ Windows 下 `read_file` 的路径解析偶尔失败。**解决**：改用 `execute_code` + Python 原生 `open(path, 'r', encoding='utf-8').read()` 读取文件内容。 |
+| **`write_file` 写入大文件时失败** | Windows 下 `write_file` 对大文件（>10KB）有时会失败。**解决**：改用 `execute_code` + `open(path,'w',encoding='utf-8').write(content)`。 |
+| **调试大屏 JS 问题：不要盲目换方案，先找到根因** | 用户反馈"大屏某模块不显示"时的正确流程：① 先确认 core 功能正常（如去掉问题模块后其他 tab 是否正常），缩小范围；② 检查 HTML/JS 中的 div id 和 ch() 调用是否一一匹配（用正则提取），缺失的 div 会导致后续图表不渲染；③ 对于地图等外部依赖型模块，开 F12 → Console 看报错信息 + Network 看资源加载状态，而不是直接换 CDN/换方案。**不要短时间内多次切换方案（嵌入式→CDN→本地文件）**——每种方案都可能引入新的格式问题，用户会在反复失败中失去耐心。找到根因后再修，而不是试探性尝试。 |
+| **`write_file` 写入大文件时失败（bash 引号解析错误）** | Windows 下 `write_file` 对大文件（>10KB）有时会失败。**解决**：改用 `execute_code` + Python 原生 `open(path,'w',encoding='utf-8').write(content)` 写入。 |
 | **分类变量图表缺少零值档位** | 评分、星级等分类变量可能缺少某些值（如1星为0），但图表仍应显示完整范围（1-5星五档全显示，0值的柱高度为0）。**解决**：硬编码 `[1,2,3,4,5]` 作为 x 轴刻度，用 `.get(r, 0)` 取计数，不要依赖 `.value_counts()` 的自动范围 |
-| **ECharts 气泡/散点图所有点同一颜色** | `itemStyle.color` 用了固定的径向渐变（`radial gradient`），导致所有气泡都是同一种颜色，无法从视觉上区分不同城市。**解决**：改为 `itemStyle:{color:function(p){return PAL[p.dataIndex%PAL.length]}}`，用 14 色调色板给每个点分配不同颜色。大屏里所有需要区分数据点的图表（气泡图、散点图）都要用这个模式，不要用固定颜色 |
-| **generate_test_data.py 日期全在 1 月 1 日** | 原始代码 `timedelta(hours=..., minutes=...)` 只在一日内变化，导致月度趋势图只有一个点。**解决**：加 `days=random.randint(0,364)` → `timedelta(days=random.randint(0,364), hours=..., minutes=...)`。全年 12 个月的图表才饱满有层次 |
+| **display:none→block + CSS animation 导致 ECharts 地图渲染空白** | 现象：`init()`+`setOption()` 无报错、尺寸正确但地图不可见。**解决**：地图容器不要在 `.page` 结构内初始化。用独立容器 + 直接 init。详见 `references/echarts-china-map-guide.md`。|
+| **build_multipage_dashboard.py 模板文件分离** | 该脚本不再使用内联 HTML 模板（f-string 嵌套过深会报错），改为读同级 `dashboard_template.txt`。修改模板时编辑 txt 文件即可，无需动 Python 代码。|
+| **ECharts 地图 debug：不要同时换多个变量** | 当用户说"地图不显示"时，一次只改一个东西（CDN → GeoJSON → 省份名 → 容器位置）。每次改完让用户测试。如果连续 3 次修不好，回到最近的工作版本重新来。|
 
 ## 路径注意事项（Windows/WSL 环境）
 
